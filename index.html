@@ -76,7 +76,7 @@ const MUSCLES=['Chest','Legs','Glutes','Core','Arms','Back','Cardio','Full body'
 
 let F;
 try{F=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){F={}}
-F=Object.assign({custom:[],routines:[{name:'Full body home',items:['Push-ups','Squats','Lunges','Glute bridge','Plank','Crunches','Mountain climbers']},{name:'Lower body & core',items:['Squats','Lunges','Glute bridge','Wall sit','Leg raises','Plank']}],log:{},body:[],goals:{weekSessions:4,weeklySets:9},activeRoutine:0,ui:{tab:'today',month:'',sel:'',workoutStart:0}},F);
+F=Object.assign({custom:[],routines:[{name:'Full body home',items:['Push-ups','Squats','Lunges','Glute bridge','Plank','Crunches','Mountain climbers']},{name:'Lower body & core',items:['Squats','Lunges','Glute bridge','Wall sit','Leg raises','Plank']}],log:{},dur:{},body:[],goals:{weekSessions:4,weeklySets:9},activeRoutine:0,ui:{tab:'today',month:'',sel:'',workoutStart:0}},F);
 F.ui=Object.assign({tab:'today',month:'',sel:'',workoutStart:0},F.ui||{});
 
 const $=id=>document.getElementById(id);
@@ -103,13 +103,13 @@ function elapsedTxt(){if(!F.ui.workoutStart)return 'Not started';return 'Elapsed
 function restBanner(){if(!(rest.end>Date.now()))return '';
 return `<div class="card" style="border-color:var(--ac)"><div class="row between"><b>Rest</b><b id="rt" class="big" style="font-size:26px">${fmtT(Math.ceil((rest.end-Date.now())/1000))}</b></div><div class="row wrap" style="margin-top:10px"><button onclick="startRest(30)">30s</button><button onclick="startRest(60)">60s</button><button onclick="startRest(90)">90s</button><button class="ghost" onclick="stopRest()">Skip</button></div></div>`}
 function exCard(k,n){const x=exOf(n),sets=exSets(k,n),all=sets.length&&sets.every(s=>s.done),unit=x.t==='time'?'sec':'reps';
-return `<div class="ex ${all?'done':''}"><div class="emo">${x.e}</div><div style="flex:1;min-width:0"><div class="row between"><b>${esc(n)}</b><span class="mut">${esc(x.m)}</span></div>
+return `<div class="ex ${all?'done':''}"><div class="emo">${x.e}</div><div style="flex:1;min-width:0"><div class="row between"><b>${esc(n)} ${newPRs().includes(n)?'<span style="color:var(--ac2);font-size:12px">🏆 PR</span>':''}</b><span class="mut">${esc(x.m)}</span></div>
 <div style="margin-top:2px"><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(n+' home workout form')}" target="_blank" rel="noopener">▶ Watch demo</a></div>
 ${sets.map((s,i)=>`<div class="set"><span class="mut">Set ${i+1}</span><input type="number" min="0" value="${s.v}" aria-label="${unit} in set ${i+1}" onchange="setV('${k}','${esc(n)}',${i},this.value)"><button class="chk ${s.done?'on':''}" onclick="toggleSet('${k}','${esc(n)}',${i})" aria-label="Complete set ${i+1}">${s.done?'✓':''}</button></div>`).join('')}
 <div class="row wrap" style="margin-top:10px"><button class="ghost" onclick="addSet('${k}','${esc(n)}')">+ Set</button><button class="ghost" onclick="completeEx('${k}','${esc(n)}')">Complete all</button></div></div></div>`}
 function viewToday(){const k=today(),R=F.routines[F.activeRoutine]||{name:'',items:[]},items=R.items;
 const all=items.reduce((a,n)=>a+exSets(k,n).length,0),done=items.reduce((a,n)=>a+exSets(k,n).filter(s=>s.done).length,0),pct=all?Math.round(done/all*100):0;
-return `${restBanner()}<div class="card"><div class="row between"><div><div class="mut">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${esc(R.name||'Create a routine')}</h1></div>${ring(pct,'Today')}</div>
+return `${restBanner()}${summaryCard()}<div class="card"><div class="row between"><div><div class="mut">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${esc(R.name||'Create a routine')}</h1></div>${ring(pct,'Today')}</div>
 <div class="row between wrap" style="margin-top:14px"><span class="mut">${done}/${all} sets done</span><span class="mut" id="elapsed">${elapsedTxt()}</span></div>
 <div class="row wrap" style="margin-top:12px">${F.ui.workoutStart?'<button class="p" onclick="stopWorkout()">Finish workout</button>':'<button class="p" onclick="startWorkout()">Start workout</button>'}<select onchange="F.activeRoutine=+this.value;save();render()" aria-label="Routine">${F.routines.map((r,i)=>`<option value="${i}" ${i===F.activeRoutine?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="ghost" onclick="startRest(60)">Rest 60s</button></div></div>
 ${items.map(n=>exCard(k,n)).join('')||'<div class="card mut">This routine has no exercises. Add some in Routines.</div>'}`}
@@ -118,7 +118,11 @@ function toggleSet(k,n,i){const s=exSets(k,n)[i];s.done=!s.done;save();if(s.done
 function addSet(k,n){exSets(k,n).push({v:exOf(n).r,done:false});save();render()}
 function completeEx(k,n){exSets(k,n).forEach(s=>s.done=true);save();render()}
 function startWorkout(){F.ui.workoutStart=Date.now();save();render()}
-function stopWorkout(){F.ui.workoutStart=0;save();render()}
+function stopWorkout(){const k=today(),mins=Math.max(1,Math.round((Date.now()-F.ui.workoutStart)/60000)),L=F.log[k]||{};let sets=0,reps=0;
+Object.entries(L).forEach(([n,a])=>a.forEach(s=>{if(s.done){sets++;if(exOf(n).t==='reps')reps+=s.v}}));
+F.dur[k]=(F.dur[k]||0)+mins;
+F.ui.summary={mins,sets,reps,exs:Object.keys(L).filter(n=>L[n].some(s=>s.done)).length};
+F.ui.workoutStart=0;save();render()}
 function startRest(s){rest.end=Date.now()+s*1000;render()}
 function stopRest(){rest.end=0;render()}
 
@@ -167,8 +171,22 @@ const counts={};wk.forEach(d=>Object.entries(F.log[d]||{}).forEach(([n,a])=>{con
 const tg=F.goals.weeklySets;
 return `<div class="card"><h2>This week</h2><div class="row between wrap"><div><div class="mut">Sessions</div><div class="big">${sW}/${F.goals.weekSessions}</div><div class="mut">Sets done ${setsW}</div></div>${ring(goalP,'Weekly goal')}</div></div>
 <div class="card"><h2>Last 30 days</h2><div class="row" style="align-items:flex-end;height:120px;gap:3px">${bars.map((b,i)=>`<div title="${mo[i]}: ${b} sets" style="flex:1;height:${Math.max(4,b/mx*100)}%;border-radius:4px;background:${b?'linear-gradient(180deg,#7c8cff,#34d399)':'var(--bd)'};transition:height .6s"></div>`).join('')}</div><div class="row between mut" style="margin-top:8px"><span>${sM} sessions</span><span>${setsM} sets</span></div></div>
-<div class="card"><h2>Muscle groups this week</h2><div class="grid3">${MUSCLE_RINGS.map(g=>{const c=counts[g]||0;return `<div style="text-align:center">${ring(Math.min(100,Math.round(c/tg*100)),g)}<div class="mut" style="margin-top:6px">${g}<br>${c}/${tg} sets</div></div>`}).join('')}</div><div class="mut" style="margin-top:10px">Target ${tg} sets per group in 7 days. Full-body, cardio and mobility work are not counted here.</div></div>`}
+${chartCard()}<div class="card"><h2>Muscle groups this week</h2><div class="grid3">${MUSCLE_RINGS.map(g=>{const c=counts[g]||0;return `<div style="text-align:center">${ring(Math.min(100,Math.round(c/tg*100)),g)}<div class="mut" style="margin-top:6px">${g}<br>${c}/${tg} sets</div></div>`}).join('')}</div><div class="mut" style="margin-top:10px">Target ${tg} sets per group in 7 days. Full-body, cardio and mobility work are not counted here.</div></div>${backupCard()}`}
 
+function bestBefore(n,k){let b=0;Object.keys(F.log).forEach(d=>{if(d<k&&F.log[d][n])F.log[d][n].forEach(s=>{if(s.done&&s.v>b)b=s.v})});return b}
+function newPRs(){const k=today(),L=F.log[k]||{};return Object.keys(L).filter(n=>{const best=Math.max(0,...L[n].filter(s=>s.done).map(s=>s.v));return best>0&&best>bestBefore(n,k)})}
+function summaryCard(){const s=F.ui.summary;if(!s)return '';const pr=newPRs();
+return `<div class="card" style="border-color:var(--ac2)"><div class="row between"><b>Workout complete</b><button class="ghost" onclick="F.ui.summary=null;render()">Close</button></div><div class="row wrap" style="gap:24px;margin-top:10px"><div><div class="mut">Time</div><div class="big">${s.mins} min</div></div><div><div class="mut">Sets</div><div class="big">${s.sets}</div></div><div><div class="mut">Reps</div><div class="big">${s.reps}</div></div><div><div class="mut">Exercises</div><div class="big">${s.exs}</div></div></div>${pr.length?`<div class="mut" style="margin-top:10px">New personal bests: ${pr.map(esc).join(', ')}</div>`:''}</div>`}
+function chartCard(){const names=[...new Set(Object.values(F.log).flatMap(L=>Object.keys(L)))];if(!names.length)return '';
+if(!names.includes(F.ui.chart))F.ui.chart=names[0];const c=F.ui.chart;
+const pts=Object.keys(F.log).sort().filter(d=>F.log[d][c]).map(d=>Math.max(0,...F.log[d][c].filter(s=>s.done).map(s=>s.v))).filter(v=>v>0);
+const W=600,H=140,mx=Math.max(1,...pts),xy=pts.map((v,i)=>[pts.length>1?i/(pts.length-1)*W:W/2,H-v/mx*H]);
+return `<div class="card"><div class="row between wrap"><h2 style="margin:0">Progress: ${esc(c)}</h2><select onchange="F.ui.chart=this.value;render()" aria-label="Exercise">${names.map(n=>`<option ${n===c?'selected':''}>${esc(n)}</option>`).join('')}</select></div>${pts.length>1?`<svg viewBox="0 0 ${W} ${H}" style="width:100%;margin-top:12px"><defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#7c8cff"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><polyline fill="none" stroke="url(#cg)" stroke-width="3" points="${xy.map(q=>q.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>${xy.map(q=>`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="#7c8cff"/>`).join('')}</svg>`:'<div class="mut" style="margin-top:10px">Complete this exercise on two or more days to see a trend.</div>'}<div class="mut">Best ${mx} ${exOf(c).t==='time'?'sec':'reps'} · ${pts.length} session(s)</div></div>`}
+function beep(){try{const C=window.AudioContext||window.webkitAudioContext;const c=new C(),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.35)}catch(e){}}
+function backupCard(){return `<div class="card"><h2>Backup</h2><div class="mut">Your fitness data is saved only in this browser. Download a backup regularly.</div><div class="row wrap" style="margin-top:10px"><button class="p" onclick="dlBackup()">Download backup</button><label class="mut">Restore from file (replaces current data) <input type="file" accept="application/json,.json" onchange="restoreFile(this)"></label></div></div>`}
+function dlBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(F,null,2)],{type:'application/json'}));a.download='fitness-backup-'+today()+'.json';a.click()}
+function restoreFile(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d||!Array.isArray(d.routines)||typeof d.log!=='object'||!d.log)throw new Error('bad');
+F=Object.assign({custom:[],routines:[],log:{},dur:{},body:[],goals:{weekSessions:4,weeklySets:9},activeRoutine:0},d);F.ui=Object.assign({tab:'stats',month:'',sel:'',workoutStart:0},d.ui||{});save();render()}catch(e){alert('That file is not a valid fitness backup. Nothing was changed.')}})}
 function render(){const t=F.ui.tab;
 const tabs=[['today','Today','🏠'],['routines','Routines','📋'],['body','Body','⚖️'],['cal','Calendar','📅'],['stats','Stats','📊']];
 $('tabs').innerHTML=tabs.map(([v,l,i])=>`<button class="${t===v?'on':''}" onclick="go('${v}')"><div style="font-size:18px">${i}</div>${l}</button>`).join('');
@@ -177,7 +195,7 @@ $('app').innerHTML=(views[t]||viewToday)();save()}
 function go(t){F.ui.tab=t;render()}
 function tick(){const e=$('elapsed');if(e)e.textContent=elapsedTxt();
 if(rest.end){const left=Math.max(0,Math.ceil((rest.end-Date.now())/1000)),el=$('rt');if(el)el.textContent=fmtT(left);
-if(left<=0){rest.end=0;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}render()}}}
+if(left<=0){rest.end=0;beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}render()}}}
 render();
 setInterval(tick,500);
 </script>
