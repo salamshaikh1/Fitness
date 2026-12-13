@@ -111,7 +111,7 @@ function viewToday(){const k=today(),R=F.routines[F.activeRoutine]||{name:'',ite
 const all=items.reduce((a,n)=>a+exSets(k,n).length,0),done=items.reduce((a,n)=>a+exSets(k,n).filter(s=>s.done).length,0),pct=all?Math.round(done/all*100):0;
 return `${restBanner()}${summaryCard()}<div class="card"><div class="row between"><div><div class="mut">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${esc(R.name||'Create a routine')}</h1></div>${ring(pct,'Today')}</div>
 <div class="row between wrap" style="margin-top:14px"><span class="mut">${done}/${all} sets done</span><span class="mut" id="elapsed">${elapsedTxt()}</span></div>
-<div class="row wrap" style="margin-top:12px">${F.ui.workoutStart?'<button class="p" onclick="stopWorkout()">Finish workout</button>':'<button class="p" onclick="startWorkout()">Start workout</button>'}<select onchange="F.activeRoutine=+this.value;save();render()" aria-label="Routine">${F.routines.map((r,i)=>`<option value="${i}" ${i===F.activeRoutine?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="ghost" onclick="startRest(60)">Rest 60s</button></div></div>
+<div class="row wrap" style="margin-top:12px">${F.ui.workoutStart?'<button class="p" onclick="stopWorkout()">Finish workout</button>':'<button class="p" onclick="startWorkout()">Start workout</button>'}<select onchange="F.activeRoutine=+this.value;save();render()" aria-label="Routine">${F.routines.map((r,i)=>`<option value="${i}" ${i===F.activeRoutine?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="ghost" onclick="startRest(60)">Rest 60s</button></div><div class="row wrap" style="margin-top:10px"><button class="ghost" onclick="quickWorkout()">⚡ Quick 10-min workout</button><button class="ghost" onclick="useSuggested()">✨ Suggest routine</button></div></div>
 ${items.map(n=>exCard(k,n)).join('')||'<div class="card mut">This routine has no exercises. Add some in Routines.</div>'}`}
 function setV(k,n,i,v){exSets(k,n)[i].v=Math.max(0,Math.min(9999,+v||0));save()}
 function toggleSet(k,n,i){const s=exSets(k,n)[i];s.done=!s.done;save();if(s.done)startRest(60);else render()}
@@ -187,6 +187,17 @@ function backupCard(){return `<div class="card"><h2>Backup</h2><div class="mut">
 function dlBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(F,null,2)],{type:'application/json'}));a.download='fitness-backup-'+today()+'.json';a.click()}
 function restoreFile(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d||!Array.isArray(d.routines)||typeof d.log!=='object'||!d.log)throw new Error('bad');
 F=Object.assign({custom:[],routines:[],log:{},dur:{},body:[],goals:{weekSessions:4,weeklySets:9},activeRoutine:0},d);F.ui=Object.assign({tab:'stats',month:'',sel:'',workoutStart:0},d.ui||{});save();render()}catch(e){alert('That file is not a valid fitness backup. Nothing was changed.')}})}
+function muscleLastTrained(){const last={};Object.keys(F.log).sort().forEach(d=>Object.entries(F.log[d]).forEach(([n,a])=>{if(a.some(s=>s.done))last[exOf(n).m]=d}));return last}
+function daysSince(last,k){return last?Math.round((new Date(k+'T12:00:00')-new Date(last+'T12:00:00'))/864e5):99}
+function suggestRoutine(){const last=muscleLastTrained(),k=today();let best=F.activeRoutine,bs=-1;
+F.routines.forEach((r,i)=>{if(!r.items.length)return;const s=Math.min(...r.items.map(n=>daysSince(last[exOf(n).m],k)));if(s>bs){bs=s;best=i}});return best}
+function useSuggested(){F.activeRoutine=suggestRoutine();save();render()}
+function quickWorkout(){const k=today(),recent=new Set(Object.keys(F.log[addD(k,-1)]||{}).map(n=>exOf(n).m));
+let pool=allEx().filter(x=>x.m!=='Mobility'&&!recent.has(x.m));if(pool.length<5)pool=allEx().filter(x=>x.m!=='Mobility');
+const pick=pool.sort(()=>Math.random()-.5).slice(0,5).map(x=>x.n);
+let i=F.routines.findIndex(r=>r.name==='Quick 10-min');
+if(i<0){F.routines.push({name:'Quick 10-min',items:[]});i=F.routines.length-1}
+F.routines[i].items=pick;F.activeRoutine=i;F.ui.tab='today';save();render()}
 function render(){const t=F.ui.tab;
 const tabs=[['today','Today','🏠'],['routines','Routines','📋'],['body','Body','⚖️'],['cal','Calendar','📅'],['stats','Stats','📊']];
 $('tabs').innerHTML=tabs.map(([v,l,i])=>`<button class="${t===v?'on':''}" onclick="go('${v}')"><div style="font-size:18px">${i}</div>${l}</button>`).join('');
